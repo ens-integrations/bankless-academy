@@ -23,10 +23,11 @@ import { useLocalStorage } from 'usehooks-ts'
 import styled from '@emotion/styled'
 import { useRouter } from 'next/router'
 import { useAppKit } from '@reown/appkit/react'
-import { useAccount, useSignMessage } from 'wagmi'
+import { useAccount, usePublicClient, useSignMessage } from 'wagmi'
 import { useDisconnect } from '@reown/appkit/react'
 import makeBlockie from 'ethereum-blockies-base64'
 import { SiweMessage } from 'siwe'
+import { normalize } from 'viem/ens'
 import { useTranslation } from 'react-i18next'
 import { ChevronDownIcon, ChevronUpIcon } from '@chakra-ui/icons'
 
@@ -79,6 +80,8 @@ const ConnectWalletButton = ({
   const [, , isNarrowScreen] = useSmallScreen()
   const { open } = useAppKit()
   const { address, connector, chainId } = useAccount()
+  // ENS resolution always starts on Ethereum mainnet
+  const ensClient = usePublicClient({ chainId: 1 })
   const router = useRouter()
   const { asPath } = router
   // const { simulate } = query
@@ -124,10 +127,9 @@ const ConnectWalletButton = ({
   useEffect(() => {
     const getAddress = async (ens: string) => {
       try {
-        const res = await fetch(`https://api.ensdata.net/${ens}`)
-        const data = await res.json()
-        console.log('referralAddress', data)
-        return data.address?.toLowerCase()
+        const address = await ensClient.getEnsAddress({ name: normalize(ens) })
+        console.log('referralAddress', address)
+        return address?.toLowerCase()
       } catch (error) {
         console.log(error)
         return ''
@@ -172,7 +174,15 @@ const ConnectWalletButton = ({
 
     if (currentWallet === referrer) setReferrer('')
     handleReferral()
-  }, [asPath, referral, referrerQuery, currentWallet, referrer, setReferrer])
+  }, [
+    asPath,
+    referral,
+    referrerQuery,
+    currentWallet,
+    referrer,
+    setReferrer,
+    ensClient,
+  ])
 
   const isLessonPage = asPath.includes('/lessons')
   const isProfilePage = asPath.includes('/explorer/my-profile')
@@ -230,14 +240,18 @@ const ConnectWalletButton = ({
     else setAvatar(avatar)
 
     const getEnsData = async (address: string) => {
+      let ens: string | null = null
       try {
+        ens = await ensClient.getEnsName({ address: address as `0x${string}` })
+        if (!ens) return null
+        // only used for the avatar: ensdata.net can return outdated ENSv1 records
         const res = await fetch(`https://api.ensdata.net/${address}`)
         const data = await res.json()
         console.log('ensData', data)
-        return data
+        return data?.ens === ens ? data : { ens }
       } catch (error) {
         console.log(error)
-        return null
+        return ens ? { ens } : null
       }
     }
 

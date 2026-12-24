@@ -1,9 +1,9 @@
 /* eslint-disable no-console */
 import { NextApiRequest, NextApiResponse } from 'next'
-// import { mainnet } from 'viem/chains'
-// import { createPublicClient, http } from 'viem'
+import { mainnet } from 'viem/chains'
+import { createPublicClient, http } from 'viem'
 
-import { DEFAULT_AVATAR, DEFAULT_ENS } from 'constants/index'
+import { ALCHEMY_KEY_BACKEND, DEFAULT_AVATAR, DEFAULT_ENS } from 'constants/index'
 import { TABLE, TABLES, db } from 'utils/db'
 import { getBasename, getBasenameAvatar } from 'utils/basenames'
 
@@ -48,11 +48,11 @@ export default async function handler(
   // console.log('address', address)
 
   if (!address || address.length !== 42 || address?.includes('.')) return res.status(400).json({ error: 'Wrong params' })
-  // const transport = http(`https://eth-mainnet.g.alchemy.com/v2/${ALCHEMY_KEY_BACKEND}`)
-  // const client = createPublicClient({
-  //   chain: mainnet,
-  //   transport,
-  // })
+  const transport = http(`https://eth-mainnet.g.alchemy.com/v2/${ALCHEMY_KEY_BACKEND}`)
+  const client = createPublicClient({
+    chain: mainnet,
+    transport,
+  })
 
   const [userExist] = await db(TABLES.users)
     .select(
@@ -66,6 +66,15 @@ export default async function handler(
   if (!userExist) res.status(200).json({ error: 'Profile not found.' })
 
   try {
+    // The primary name comes from the ENS Universal Resolver. The APIs below only
+    // provide the avatar, as ensdata.net can return outdated ENSv1 records.
+    let primaryName: string | null = null
+    try {
+      primaryName = await client.getEnsName({ address: addressLowerCase as `0x${string}` })
+    } catch (error) {
+      console.log(error)
+    }
+
     let ensData: any = {}
     try {
       const ensResponse = await fetch(`https://ensdata.net/${addressLowerCase}`)
@@ -87,6 +96,7 @@ export default async function handler(
     } catch (error) {
       console.log(error)
     }
+    if (ensData?.ens !== primaryName) ensData = { ens: primaryName }
     const ensName = addressLowerCase === '0xb00e26e79352882391604e24b371a3f3c8658e8c' ? DEFAULT_ENS : ensData?.ens
     console.log('ensName', ensName)
 
