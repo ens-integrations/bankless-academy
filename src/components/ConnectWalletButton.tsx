@@ -23,10 +23,11 @@ import { useLocalStorage } from 'usehooks-ts'
 import styled from '@emotion/styled'
 import { useRouter } from 'next/router'
 import { useAppKit } from '@reown/appkit/react'
-import { useAccount, useSignMessage } from 'wagmi'
+import { useAccount, usePublicClient, useSignMessage } from 'wagmi'
 import { useDisconnect } from '@reown/appkit/react'
 import makeBlockie from 'ethereum-blockies-base64'
 import { SiweMessage } from 'siwe'
+import { normalize } from 'viem/ens'
 import { useTranslation } from 'react-i18next'
 import { ChevronDownIcon, ChevronUpIcon } from '@chakra-ui/icons'
 
@@ -79,6 +80,8 @@ const ConnectWalletButton = ({
   const [, , isNarrowScreen] = useSmallScreen()
   const { open } = useAppKit()
   const { address, connector, chainId } = useAccount()
+  // ENS resolution always starts on Ethereum mainnet
+  const ensClient = usePublicClient({ chainId: 1 })
   const router = useRouter()
   const { asPath } = router
   // const { simulate } = query
@@ -124,10 +127,11 @@ const ConnectWalletButton = ({
   useEffect(() => {
     const getAddress = async (ens: string) => {
       try {
-        const res = await fetch(`https://api.ensdata.net/${ens}`)
-        const data = await res.json()
-        console.log('referralAddress', data)
-        return data.address?.toLowerCase()
+        // names taken from the URL path are percent-encoded (e.g. emoji names)
+        const name = normalize(decodeURIComponent(ens))
+        const address = await ensClient.getEnsAddress({ name })
+        console.log('referralAddress', address)
+        return address?.toLowerCase()
       } catch (error) {
         console.log(error)
         return ''
@@ -172,7 +176,15 @@ const ConnectWalletButton = ({
 
     if (currentWallet === referrer) setReferrer('')
     handleReferral()
-  }, [asPath, referral, referrerQuery, currentWallet, referrer, setReferrer])
+  }, [
+    asPath,
+    referral,
+    referrerQuery,
+    currentWallet,
+    referrer,
+    setReferrer,
+    ensClient,
+  ])
 
   const isLessonPage = asPath.includes('/lessons')
   const isProfilePage = asPath.includes('/explorer/my-profile')
