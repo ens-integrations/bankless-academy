@@ -127,7 +127,9 @@ const ConnectWalletButton = ({
   useEffect(() => {
     const getAddress = async (ens: string) => {
       try {
-        const address = await ensClient.getEnsAddress({ name: normalize(ens) })
+        // names taken from the URL path are percent-encoded (e.g. emoji names)
+        const name = normalize(decodeURIComponent(ens))
+        const address = await ensClient.getEnsAddress({ name })
         console.log('referralAddress', address)
         return address?.toLowerCase()
       } catch (error) {
@@ -240,18 +242,14 @@ const ConnectWalletButton = ({
     else setAvatar(avatar)
 
     const getEnsData = async (address: string) => {
-      let ens: string | null = null
       try {
-        ens = await ensClient.getEnsName({ address: address as `0x${string}` })
-        if (!ens) return null
-        // only used for the avatar: ensdata.net can return outdated ENSv1 records
         const res = await fetch(`https://api.ensdata.net/${address}`)
         const data = await res.json()
         console.log('ensData', data)
-        return data?.ens === ens ? data : { ens }
+        return data
       } catch (error) {
         console.log(error)
-        return ens ? { ens } : null
+        return null
       }
     }
 
